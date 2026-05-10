@@ -1,0 +1,15 @@
+# Built application bundle (regenerable via `./build.sh build`)
+/MegaPet.app/
+
+# Build intermediates — all regenerable from source
+/build/AppIcon.iconset/
+/build/face_crop.jpg
+/build/test_bin
+/build/test_objects/
+
+# macOS metadata
+.DS_Store
+
+# Editor / tooling
+*.swp
+.swiftpm/
