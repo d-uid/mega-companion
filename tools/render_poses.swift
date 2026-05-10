@@ -62,10 +62,8 @@ for (rowIdx, (pose, _)) in allPoses.enumerated().reversed() {
         st.pose = pose
         st.facing = .right
         st.walkPhase = phase
-        st.tailPhase = phase
         st.breathPhase = phase
         st.blinkPhase = 1.0
-        st.headTurn = 0
         st.hopOffset = pose == .jumping ? CGFloat(40 * sin(phase * .pi)) : 0
 
         let row = allPoses.count - 1 - rowIdx

@@ -6,6 +6,11 @@ import CoreGraphics
 /// a windowing environment.
 enum Geometry {
 
+    /// Default edge padding used everywhere walking ranges are derived
+    /// from a frame (Dock or window). Keeps Mega's whole sprite within
+    /// the frame instead of clipping at the corners.
+    static let walkEdgePad: CGFloat = 30
+
     /// Convert a CGRect from Quartz coordinates (origin top-left of
     /// primary display, +y down) to Cocoa coordinates (origin
     /// bottom-left, +y up).
@@ -43,20 +48,6 @@ enum Geometry {
         return nil
     }
 
-    /// Choose the most plausible Dock window from a candidate list
-    /// (filtered by ownerName == "Dock"). Used for older macOS releases
-    /// where the Dock bar window IS enumerated. Kept for completeness
-    /// and unit-tested independently. The Dock owner emits several
-    /// windows — the bar itself, drop indicators, hidden helpers — so
-    /// we pick the largest one within reasonable bar dimensions.
-    static func selectDock(_ dockWindows: [TrackedWindow]) -> TrackedWindow? {
-        guard !dockWindows.isEmpty else { return nil }
-        let plausibleBars = dockWindows.filter {
-            $0.frame.width >= 100 && $0.frame.height >= 30 && $0.frame.height <= 200
-        }
-        let pool = plausibleBars.isEmpty ? dockWindows : plausibleBars
-        return pool.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
-    }
 
     /// Filter a list of all on-screen windows down to those that the
     /// pet can usefully perch on. Excludes our own process, system UI
@@ -109,8 +100,21 @@ enum Geometry {
 
     /// Clamp a desired x to valid walking range within a frame, leaving
     /// `pad` so the sprite doesn't hang off the edge.
-    static func clampWalkX(desired: CGFloat, in frame: CGRect, pad: CGFloat = 30) -> CGFloat {
+    static func clampWalkX(desired: CGFloat,
+                           in frame: CGRect,
+                           pad: CGFloat = walkEdgePad) -> CGFloat {
         return max(frame.minX + pad, min(frame.maxX - pad, desired))
+    }
+
+    /// The min..max x-range a walker can target inside a frame, padded
+    /// inward by `pad` on each side. Returns `nil` if the frame is
+    /// narrower than `2 * pad` and no valid range exists.
+    static func walkingXRange(in frame: CGRect,
+                              pad: CGFloat = walkEdgePad) -> ClosedRange<CGFloat>? {
+        let lo = frame.minX + pad
+        let hi = frame.maxX - pad
+        guard hi >= lo else { return nil }
+        return lo...hi
     }
 
     // MARK: - Jump phase classification
@@ -170,8 +174,8 @@ enum Geometry {
                                  dockRect: CGRect,
                                  dockTopY: CGFloat,
                                  windows: [TrackedWindow],
-                                 dockEdgePad: CGFloat = 30,
-                                 windowEdgePad: CGFloat = 30) -> DragDropTarget {
+                                 dockEdgePad: CGFloat = walkEdgePad,
+                                 windowEdgePad: CGFloat = walkEdgePad) -> DragDropTarget {
         let dockHit = dockRect.insetBy(dx: -8, dy: -8)
         if dockHit.contains(point) {
             let landX = max(dockRect.minX + dockEdgePad,

@@ -1,11 +1,7 @@
 import AppKit
 
-/// Backwards-compatible aliases so callers can keep saying `PetPose`.
-typealias PetPose = CatPose
-typealias PetFacing = CatFacing
-
-/// NSView that hosts the procedural cat. Drawing is delegated to
-/// CartoonCat; this view just owns the live `CatState` (which the
+/// NSView that hosts the cartoon cat. Drawing is delegated to
+/// `CartoonCat`; this view just owns the live `CatState` (which the
 /// controller mutates every frame), forwards mouse events, and reports
 /// the desired window size.
 final class PetView: NSView {
@@ -27,17 +23,9 @@ final class PetView: NSView {
         get { state.breathPhase }
         set { state.breathPhase = newValue }
     }
-    var tailPhase: Double {
-        get { state.tailPhase }
-        set { state.tailPhase = newValue }
-    }
     var blinkPhase: Double {
         get { state.blinkPhase }
         set { state.blinkPhase = newValue }
-    }
-    var headTurn: Double {
-        get { state.headTurn }
-        set { state.headTurn = newValue }
     }
 
     // MARK: Mouse callbacks

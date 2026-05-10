@@ -9,10 +9,6 @@ enum GeometryTests {
             ("Geometry/quartzToCocoa zero origin lands at top", test_quartzToCocoa_zeroOriginRect),
             ("Geometry/quartzToCocoa empty rect", test_quartzToCocoa_emptyRect),
 
-            ("Geometry/selectDock picks largest plausible bar", test_selectDock_picksLargest),
-            ("Geometry/selectDock returns nil with no candidates", test_selectDock_emptyReturnsNil),
-            ("Geometry/selectDock falls back when none plausible", test_selectDock_fallback),
-
             ("Geometry/jumpableWindows excludes own pid", test_jumpable_excludesOwnPid),
             ("Geometry/jumpableWindows excludes system UI", test_jumpable_excludesSystemUI),
             ("Geometry/jumpableWindows excludes tiny windows", test_jumpable_excludesTiny),
@@ -311,28 +307,6 @@ enum GeometryTests {
     static func test_quartzToCocoa_emptyRect() throws {
         let c = Geometry.quartzToCocoa(.zero, primaryHeight: 1080)
         try miniAssertEqual(c, CGRect(x: 0, y: 1080, width: 0, height: 0))
-    }
-
-    // MARK: selectDock
-
-    static func test_selectDock_picksLargest() throws {
-        let indicator = makeWindow(id: 1, owner: "Dock", layer: 20,
-                                   frame: CGRect(x: 0, y: 0, width: 8, height: 8))
-        let bar = makeWindow(id: 2, owner: "Dock", layer: 20,
-                             frame: CGRect(x: 200, y: 1000, width: 1200, height: 90))
-        let drop = makeWindow(id: 3, owner: "Dock", layer: 20,
-                              frame: CGRect(x: 0, y: 1050, width: 80, height: 60))
-        try miniAssertEqual(Geometry.selectDock([indicator, bar, drop])?.windowID, bar.windowID)
-    }
-
-    static func test_selectDock_emptyReturnsNil() throws {
-        try miniAssertNil(Geometry.selectDock([]))
-    }
-
-    static func test_selectDock_fallback() throws {
-        let tiny = makeWindow(id: 1, owner: "Dock", layer: 20,
-                              frame: CGRect(x: 0, y: 0, width: 8, height: 8))
-        try miniAssertEqual(Geometry.selectDock([tiny])?.windowID, tiny.windowID)
     }
 
     // MARK: jumpableWindows

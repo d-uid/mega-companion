@@ -23,16 +23,15 @@ enum CatPose {
 
 enum CatFacing { case left, right }
 
-/// Per-frame parameters used by the renderer.
+/// Per-frame parameters used by the renderer. Image-based rendering
+/// uses just four phases plus a lift offset; the procedural-cat era
+/// fields have been retired.
 struct CatState {
     var pose: CatPose = .sitting
     var facing: CatFacing = .right
     var walkPhase: Double = 0     // 0..1, drives walk-cycle frame selection
-    var breathPhase: Double = 0   // 0..1, slow breathing alternation for sleep
-    var tailPhase: Double = 0     // unused (kept for API compatibility)
-    var blinkPhase: Double = 1    // 0..1, V-curve. <0.5 = blink in progress
-    var headTurn: Double = 0      // unused
-    var earTwitch: Double = 0     // unused
+    var breathPhase: Double = 0   // 0..1, slow breathing scale + sleep alternation
+    var blinkPhase: Double = 1    // 0..1, V-curve. <0.5 = blink in progress (sit_blink)
     var hopOffset: CGFloat = 0    // vertical lift during jumps
 }
 

@@ -20,6 +20,32 @@ struct PetSettings {
     var enabled: Bool = true            // master visible/hidden
 }
 
+/// Tunable pacing constants. Grouping the durations + ranges here
+/// keeps them in one place so behaviour is easy to audit and adjust.
+private enum Tunings {
+    // How long Mega holds each idle behaviour before re-rolling.
+    static let dockWalkHold: ClosedRange<Double> = 6.0...14.0
+    static let dockSitHold: ClosedRange<Double> = 4.0...9.0
+    static let dockSleepHold: ClosedRange<Double> = 12.0...30.0
+
+    // Auto-hop scheduling while perched on a window.
+    static let autoHopWait: ClosedRange<Double> = 6.0...12.0
+    static let autoHopRetry: ClosedRange<Double> = 4.0...10.0
+
+    // Idle flair: how long between rolls + each gesture's duration.
+    static let nextFlairDelay: ClosedRange<Double> = 12.0...30.0
+    static let flairPawDuration: Double = 1.6
+    static let flairMeowDuration: Double = 1.2
+    static let flairYawnDuration: Double = 1.4
+
+    // Wake-up sequence (sleep -> stretch -> next behaviour).
+    static let wakeStretchDuration: Double = 1.6
+
+    // Eye-blink event cadence + per-blink duration shape.
+    static let blinkInterval: ClosedRange<Double> = 3.0...7.0
+    static let blinkSpeed: Double = 6.0  // applied as `blinkProgress += dt * blinkSpeed`
+}
+
 /// Owns the pet window, the view, and the behaviour loop.
 final class PetController {
 
@@ -36,7 +62,7 @@ final class PetController {
     /// of the visible sprite). The host window is offset accordingly.
     private var feet: NSPoint = .zero
 
-    private var facing: PetFacing = .right
+    private var facing: CatFacing = .right
     private var dockTopY: CGFloat = 0
     private var dockRect: NSRect = .zero
 
@@ -82,8 +108,6 @@ final class PetController {
     private var lastTick: TimeInterval = 0
     private var nextBlinkAt: TimeInterval = 0
     private var blinkProgress: Double = 1
-    private var nextHeadTurnAt: TimeInterval = 0
-    private var headTurnTarget: Double = 0
 
     private var animationTimer: Timer?
 
@@ -182,26 +206,18 @@ final class PetController {
         let dtD = Double(dt)
         view.walkPhase = (view.walkPhase + dtD * 2.5 * Double(speed)).truncatingRemainder(dividingBy: 1.0)
         view.breathPhase = (view.breathPhase + dtD * 0.35).truncatingRemainder(dividingBy: 1.0)
-        view.tailPhase = (view.tailPhase + dtD * 0.55).truncatingRemainder(dividingBy: 1.0)
 
         // Blink: occasional V-curve (open → closed → open).
         if Double(now) >= nextBlinkAt {
             blinkProgress = 0
-            nextBlinkAt = Double(now) + Double.random(in: 3.0...7.0)
+            nextBlinkAt = Double(now) + Double.random(in: Tunings.blinkInterval)
         }
         if blinkProgress < 1 {
-            blinkProgress += dtD * 6
+            blinkProgress += dtD * Tunings.blinkSpeed
             let p = min(1, blinkProgress)
             view.blinkPhase = abs(p * 2 - 1)
         } else {
             view.blinkPhase = 1
-        }
-
-        // Idle head turn (eased)
-        view.headTurn += (headTurnTarget - view.headTurn) * 0.05
-        if Double(now) >= nextHeadTurnAt {
-            headTurnTarget = Double.random(in: -1.0...1.0)
-            nextHeadTurnAt = Double(now) + Double.random(in: 2.0...6.0)
         }
 
         applyWindowPosition()
@@ -237,7 +253,7 @@ final class PetController {
         guard subPose == nil else { return }
         guard now >= nextFlairAt else { return }
         // Schedule the next roll regardless of whether we play one now.
-        nextFlairAt = now + Double.random(in: 12.0...30.0)
+        nextFlairAt = now + Double.random(in: Tunings.nextFlairDelay)
 
         switch mode {
         case .dockSitting:
@@ -247,20 +263,20 @@ final class PetController {
             // doesn't look like a position jump.
             let r = Double.random(in: 0..<1)
             if r < 0.40 {
-                playSubPose(.pawingUp, duration: 1.6)
+                playSubPose(.pawingUp, duration: Tunings.flairPawDuration)
             } else if r < 0.65 {
-                playSubPose(.meowing, duration: 1.2)
+                playSubPose(.meowing, duration: Tunings.flairMeowDuration)
             } else if r < 0.85 {
-                playSubPose(.yawning, duration: 1.4)
+                playSubPose(.yawning, duration: Tunings.flairYawnDuration)
             }
         case .onWindow:
             // No yawn here (precarious window perch — yawning while
             // narrow looks weird). Just paw-up / meow.
             let r = Double.random(in: 0..<1)
             if r < 0.55 {
-                playSubPose(.pawingUp, duration: 1.6)
+                playSubPose(.pawingUp, duration: Tunings.flairPawDuration)
             } else if r < 0.80 {
-                playSubPose(.meowing, duration: 1.2)
+                playSubPose(.meowing, duration: Tunings.flairMeowDuration)
             }
         default:
             break
@@ -303,15 +319,15 @@ final class PetController {
         let r = Double.random(in: 0..<1)
         if r < 0.55 {
             startDockWalk()
-            poseHoldUntil = now + Double.random(in: 6...14)
+            poseHoldUntil = now + Double.random(in: Tunings.dockWalkHold)
         } else if r < 0.85 {
             mode = .dockSitting
             view.setPose(.sitting, facing: facing)
-            poseHoldUntil = now + Double.random(in: 4...9)
+            poseHoldUntil = now + Double.random(in: Tunings.dockSitHold)
         } else {
             mode = .dockSleeping
             view.setPose(.sleeping, facing: facing)
-            poseHoldUntil = now + Double.random(in: 12...30)
+            poseHoldUntil = now + Double.random(in: Tunings.dockSleepHold)
         }
     }
 
@@ -333,7 +349,7 @@ final class PetController {
     private func updateDockWalk(dt: CGFloat, now: TimeInterval) {
         feet.y = dockTopY
         let halfW = view.spriteSize.width * 0.5 + 8
-        feet.x = max(dockRect.minX + halfW, min(dockRect.maxX - halfW, feet.x))
+        feet.x = Geometry.clampWalkX(desired: feet.x, in: dockRect, pad: halfW)
 
         // Defensive: if a sub-pose somehow fires during walking, hold
         // position until it expires. (Today maybeRollFlair excludes
@@ -371,11 +387,10 @@ final class PetController {
 
     private func updateWaking(now: TimeInterval) {
         feet.y = dockTopY
-        let elapsed = now - wakeStageStart
-        // Single stage: stretch for ~1.6s, then move on. We hold feet
-        // perfectly still so the user sees a still-frame stretch — no
-        // walking, no drift.
-        if elapsed >= 1.6 {
+        // Single stage: stretch for `wakeStretchDuration`, then move on.
+        // Feet stay perfectly still so the user sees a still-frame
+        // stretch — no walking, no drift.
+        if now - wakeStageStart >= Tunings.wakeStretchDuration {
             wakeStage = 2
             scheduleNextDockBehavior(comingFromSleep: false)
         }
@@ -410,25 +425,27 @@ final class PetController {
 
     private func jumpTo(window w: TrackedWindow) {
         perchedWindow = w
-        let landingX = CGFloat.random(in: (w.frame.minX + 30)...(w.frame.maxX - 30))
+        guard let range = Geometry.walkingXRange(in: w.frame) else { return }
+        let landingX = CGFloat.random(in: range)
         let target = NSPoint(x: landingX, y: w.topY)
         beginJump(from: feet, to: target, peakHeight: 90, mode: .jumpingToWindow)
-        let post: () -> Void = { [weak self] in
-            guard let self else { return }
+        postJumpAction = { [weak self] in
+            guard let self, let r = Geometry.walkingXRange(in: w.frame) else { return }
             self.mode = .onWindow
-            self.windowMinX = w.frame.minX + 30
-            self.windowMaxX = w.frame.maxX - 30
-            self.walkTargetX = CGFloat.random(in: self.windowMinX...self.windowMaxX)
-            self.nextHopAt = Date.timeIntervalSinceReferenceDate + Double.random(in: 6...12)
+            self.windowMinX = r.lowerBound
+            self.windowMaxX = r.upperBound
+            self.walkTargetX = CGFloat.random(in: r)
+            self.nextHopAt = Date.timeIntervalSinceReferenceDate
+                + Double.random(in: Tunings.autoHopWait)
             self.facing = self.walkTargetX >= self.feet.x ? .right : .left
             self.view.setPose(.walking, facing: self.facing)
         }
-        postJumpAction = post
     }
 
     private func returnToDock() {
         refreshDockGeometry()
-        let landingX = CGFloat.random(in: (dockRect.minX + 30)...(dockRect.maxX - 30))
+        let range = Geometry.walkingXRange(in: dockRect) ?? dockRect.midX...dockRect.midX
+        let landingX = CGFloat.random(in: range)
         let target = NSPoint(x: landingX, y: dockTopY)
         beginJump(from: feet, to: target, peakHeight: 90, mode: .jumpingToDock)
         postJumpAction = { [weak self] in
@@ -520,9 +537,14 @@ final class PetController {
         let lw = live!
         perchedWindow = lw
         feet.y = lw.topY
-        windowMinX = lw.frame.minX + 30
-        windowMaxX = lw.frame.maxX - 30
-        feet.x = max(windowMinX, min(windowMaxX, feet.x))
+        guard let range = Geometry.walkingXRange(in: lw.frame) else {
+            // Window too narrow to walk on; fall back to dock.
+            returnToDock()
+            return
+        }
+        windowMinX = range.lowerBound
+        windowMaxX = range.upperBound
+        feet.x = Geometry.clampWalkX(desired: feet.x, in: lw.frame)
 
         // Static flair pose active — Mega should hold position while
         // the meow/paw-up/etc. plays. Resume walking once the
@@ -541,7 +563,7 @@ final class PetController {
                     jumpTo(window: next)
                     return
                 } else {
-                    nextHopAt = now + Double.random(in: 4...10)
+                    nextHopAt = now + Double.random(in: Tunings.autoHopRetry)
                 }
             }
             walkTargetX = CGFloat.random(in: windowMinX...windowMaxX)
@@ -589,17 +611,21 @@ final class PetController {
                 self?.perchedWindow = nil
             }
         case .window(let id, let landing):
-            guard let window = windows.jumpableWindows().first(where: { $0.windowID == id }) else {
+            guard
+                let window = windows.jumpableWindows().first(where: { $0.windowID == id }),
+                let range = Geometry.walkingXRange(in: window.frame)
+            else {
                 returnToDock()
                 return
             }
             perchedWindow = window
             feet = NSPoint(x: landing.x, y: landing.y)
             mode = .onWindow
-            windowMinX = window.frame.minX + 30
-            windowMaxX = window.frame.maxX - 30
+            windowMinX = range.lowerBound
+            windowMaxX = range.upperBound
             walkTargetX = feet.x
-            nextHopAt = Date.timeIntervalSinceReferenceDate + Double.random(in: 6...12)
+            nextHopAt = Date.timeIntervalSinceReferenceDate
+                + Double.random(in: Tunings.autoHopWait)
             view.setPose(.jumpLand, facing: facing)
             playSubPose(.jumpLand, duration: 0.25)
         case .freeDrift:

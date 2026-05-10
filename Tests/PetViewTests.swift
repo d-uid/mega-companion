@@ -95,11 +95,9 @@ enum PetViewTests {
         let v = PetView(frame: .zero)
         v.walkPhase = 0.42
         v.breathPhase = 0.91
-        v.tailPhase = 0.13
         v.blinkPhase = 0.0
         try miniAssertEqual(v.walkPhase, 0.42, accuracy: 0.0001)
         try miniAssertEqual(v.breathPhase, 0.91, accuracy: 0.0001)
-        try miniAssertEqual(v.tailPhase, 0.13, accuracy: 0.0001)
         try miniAssertEqual(v.blinkPhase, 0.0, accuracy: 0.0001)
     }
 
